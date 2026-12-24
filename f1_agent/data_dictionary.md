@@ -19,6 +19,8 @@ pole = qualifying.position = 1 (before 1994: results.grid = 1).
 places gained = results.grid - results.position, only where grid > 0 and position IS NOT NULL.
 fastest lap = results.rank = 1 (from 2004).
 champion = position = 1 in driver_standings / constructor_standings at the last round of that year.
+last round of a season: join races r, then add
+  AND r.round = (SELECT MAX(r2.round) FROM races r2 WHERE r2.year = r.year)
 
 ## Tables
 
