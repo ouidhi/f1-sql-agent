@@ -1,0 +1,15 @@
+# environment and secrets
+.venv/
+.env
+
+# data (download from Kaggle, then run load_data)
+data/
+*.duckdb
+*.duckdb.wal
+
+# local tool files
+.langgraph_api/
+__pycache__/
+.ruff_cache/
+.ipynb_checkpoints/
+.DS_Store
