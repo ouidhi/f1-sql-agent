@@ -9,9 +9,15 @@ def read_dictionary() -> str:
     return DICT_PATH.read_text()
 
 
+def connect_db():
+    return duckdb.connect(
+        DB_PATH, read_only=True, config={"enable_external_access": False}
+    )
+
+
 # read duckdb table names
 def table_names() -> set[str]:
-    with duckdb.connect(DB_PATH, read_only=True) as conn:
+    with connect_db() as conn:
         return {row[0] for row in conn.execute("SHOW TABLES").fetchall()}
 
 

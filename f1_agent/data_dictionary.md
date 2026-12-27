@@ -30,7 +30,7 @@ notes: name repeats every year (e.g. 'British Grand Prix'), so filter by year to
 
 ### results: one row per driver per Grand Prix (main race only)
 columns: resultId, raceId, driverId, constructorId, number, grid, position, positionText, positionOrder, points, laps, time, milliseconds, fastestLap, rank, fastestLapTime, fastestLapSpeed, statusId
-notes: grid 0 = pit-lane start; exclude it for places gained. position is NULL if not classified (DNF/DSQ); use positionOrder to rank everyone. positionText codes: R retired, D disqualified, E excluded, W withdrawn, F failed to qualify, N not classified. points include the fastest-lap point (2019–2024) but not sprint points. For a season's points total use driver_standings, not SUM(points). 1950–1978 has a few drivers with two rows in one race (shared cars): count races with COUNT(DISTINCT raceId). time is text (winner's total, others '+gap'); use milliseconds for math. Fastest-lap columns from 2004; rank = 1 is the race's fastest lap.
+notes: grid 0 = pit-lane start; exclude it for places gained. position is NULL if not classified (DNF/DSQ); use positionOrder to rank everyone. positionText codes: R retired, D disqualified, E excluded, W withdrawn, F failed to qualify, N not classified. points include the fastest-lap point (2019–2024) but not sprint points. For a season's points total use driver_standings, not SUM(points). 1950–1978 has a few drivers with two rows in one race (shared cars): count races with COUNT(DISTINCT raceId). time is text (winner's total, others '+gap'); use milliseconds for math. Fastest-lap columns from 2004; rank = 1 is the race's fastest lap. Margins and gaps must be positive: subtract the winner's milliseconds from the other driver's.
 
 ### sprint_results: one row per driver per sprint, 2021–2024
 columns: resultId, raceId, driverId, constructorId, number, grid, position, positionText, positionOrder, points, laps, time, milliseconds, fastestLap, fastestLapTime, statusId
@@ -54,7 +54,7 @@ notes: points from that race only. status 'D' = disqualified, otherwise NULL.
 
 ### drivers: one row per driver
 columns: driverId, driverRef, number, code, forename, surname, dob, nationality, url
-notes: surnames repeat (Schumacher, Verstappen); match forename too. driverRef is a lowercase key (e.g. 'max_verstappen'). number and code are NULL for most older drivers.
+notes: surnames repeat (Schumacher, Verstappen); match forename too. number and code are NULL for most older drivers. driverRef is a lowercase key with no fixed format (e.g. 'hamilton', 'max_verstappen'), so filter on forename and surname instead.
 
 ### constructors: one row per team
 columns: constructorId, constructorRef, name, nationality, url

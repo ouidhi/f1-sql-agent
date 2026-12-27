@@ -5,6 +5,7 @@
 # data (download from Kaggle, then run load_data)
 data/
 *.duckdb
+!f1.duckdb
 *.duckdb.wal
 
 # local tool files

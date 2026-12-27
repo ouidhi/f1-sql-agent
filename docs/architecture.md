@@ -1,42 +1,57 @@
 # Architecture
 
-The agent answers plain-English questions about Formula 1. It is a fixed LangGraph pipeline: the order of steps is set in code, and the LLM is called only where judgment is needed.
-
-The knowledge sources (the data dictionary and the schema graph) are read once, at the start. Their content is saved in the agent's state, and every later step works from the state. Only the execute step has a database connection, and it is read-only.
+The agent is a fixed LangGraph pipeline: the order of steps is set in code, and the LLM is called only where judgment is needed.
 
 ```mermaid
 flowchart TD
-    Q([question]) --> START([START])
-    START --> P
+    Q([question]) --> P
 
-    P{"pick_tables (LLM)<br/>route + tables + answer"}
+    P{"route_pick (LLM)<br/>route + tables + answer"}
     MD[(data_dictionary.md)] -.->|whole file| P
 
     P -->|general or out_of_scope:<br/>answer filled in| END1([END])
     P -->|data| C
+    P -->|data, but no tables found| F
 
     C["get_context<br/>joins for the picked tables"]
     G[(Neo4j schema graph)] -.->|join paths| C
     MD -.->|whole file| C
 
     C --> W["write_sql (LLM)"]
-    W --> K["check_sql<br/>SELECT only, known tables and columns"]
-    K -->|fail, retry once| W
-    K -->|pass| E["execute<br/>read-only DuckDB, 1,000-row cap, timeout"]
+    W --> K["check_sql<br/>SELECT only, valid names, no file access"]
+    K -->|error, retry once| W
+    K -->|pass| E["execute_sql<br/>read-only DuckDB, 1,000-row cap, 10s timeout"]
     E -->|error, retry once| W
-    E --> S["summarize (LLM)<br/>formatted answer"]
+    E -->|rows| S["summarize_ans (LLM)"]
+    K -->|second failure| F["fail<br/>explains the error"]
+    E -->|second failure| F
     S --> END2([END])
+    F --> END2
 ```
 
-| Step | Type | What it does | Reads | Writes to state |
-|---|---|---|---|---|
-| pick_tables | LLM | Decides the route. For data questions, picks the tables. For general and out-of-scope questions, writes the answer directly. | question, `data_dictionary.md` | route, tables, answer |
-| get_context | function | Gets join paths between the picked tables, and combines them with the dictionary into one context text | tables, Neo4j, `data_dictionary.md` | context |
-| write_sql | LLM | Writes one SELECT query. On a retry, it also sees the failed query and its error. | question, context, sql, error | sql, attempts |
-| check_sql | function | Rejects anything but a single SELECT, and unknown tables or columns | sql, DuckDB schema (names only) | error |
-| execute | function | Runs the query with a row cap and timeout | sql, DuckDB | columns, rows, truncated, error |
-| summarize | LLM | Writes the final answer from the rows; all rows are also returned for a CSV | question, sql, columns, rows | answer |
+| Step | Type | What it does | Writes to state |
+|---|---|---|---|
+| route_pick | LLM | Decides the route. Picks tables for data questions, or answers general and off-topic ones directly. | route, tables, answer |
+| get_context | function | Combines the dictionary with the join paths from Neo4j | context |
+| write_sql | LLM | Writes one SELECT query. On a retry, it also sees the failed query and its error. | sql, attempts |
+| check_sql | function | Rejects anything but a single SELECT, and unknown tables or columns | error |
+| execute_sql | function | Runs the query with a row cap and timeout | columns, rows, truncated, error |
+| summarize_ans | LLM | Writes a short answer from the first 20 rows and shows them as a table | answer |
+| fail | function | Returns a clear message instead of crashing | answer |
 
-The dictionary and the graph are read only in the first two steps. After `get_context`, no step reads either source again.
+## How errors are handled
 
-A failed check or a query error goes back to `write_sql` with the error message, once. After that the agent stops and reports the error.
+| Problem | What happens |
+|---|---|
+| Bad SQL | The error goes back to `write_sql`, once. Then `fail` explains it. |
+| Gemini is slow, busy or down | Each call has a 15s timeout and one retry, then Groq gets the same prompt. |
+| Neo4j connection drops | `get_context` is tried up to 3 times. |
+| Query runs too long | It is stopped after 10 seconds. |
+
+## Why it is built this way
+
+- **Why fixed steps, not a free-running agent?** Every data question needs the same steps in the same order. Fixed steps are easier to test and trace, and the number of LLM calls stays predictable.
+- **Why Neo4j for the joins?** Join paths are a graph problem, and reading them from the graph stops the model guessing. With 14 tables a plain list would also work; the graph matters more as a schema grows.
+- **Why send the whole dictionary?** It is short enough to fit in every prompt, so there is no search step that could miss something. A much larger schema would need one.
+- **Why Markdown for the dictionary?** Someone who knows F1 but not Python can improve the agent's answers by editing it.
+- **Why DuckDB?** The data is small and read-only, so a single file with no server is enough.

@@ -1,12 +1,13 @@
 [project]
 name = "f1-sql-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "LangGraph agent that answers Formula 1 questions by writing and running SQL"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "duckdb>=2.0.1",
     "langchain-google-genai>=4.5.4",
+    "langchain-groq>=1.2.1",
     "langgraph>=1.2.25",
     "langsmith>=0.16.8",
     "neo4j>=6.4.1",

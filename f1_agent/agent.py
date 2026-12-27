@@ -1,4 +1,5 @@
 # imports
+import os
 import sys
 import threading
 from typing import Literal, NotRequired
@@ -6,16 +7,21 @@ from typing import Literal, NotRequired
 import duckdb
 import sqlglot
 from dotenv import load_dotenv
+from langchain_core.rate_limiters import InMemoryRateLimiter
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import RetryPolicy
 from pydantic import BaseModel, Field
 from sqlglot import exp
 from typing_extensions import TypedDict
 
 from f1_agent.config import (
-    DB_PATH,
+    FALLBACK_MODEL,
     FORBIDDEN,
     GOOGLE_MODEL,
+    LLM_ATTEMPTS,
+    LLM_TIMEOUT_S,
     MAX_ROWS,
     PREVIEW_ROWS,
     TIMEOUT_S,
@@ -27,6 +33,7 @@ from f1_agent.utils import (
     after_check,
     after_execute,
     after_pick,
+    connect_db,
     read_dictionary,
     route_pick_prompt,
     rows_as_text,
@@ -36,7 +43,26 @@ from f1_agent.utils import (
 
 # lad model
 load_dotenv()
-llm = ChatGoogleGenerativeAI(model=GOOGLE_MODEL, temperature=0)
+
+limiter = InMemoryRateLimiter(requests_per_second=0.05, max_bucket_size=1)
+
+groq = ChatGroq(
+    model=FALLBACK_MODEL,
+    temperature=0,
+    max_retries=LLM_ATTEMPTS,
+    timeout=LLM_TIMEOUT_S,
+    rate_limiter=limiter if os.getenv("EVAL_MODE") else None,
+)
+
+gemini = ChatGoogleGenerativeAI(
+    model=GOOGLE_MODEL,
+    temperature=0,
+    max_retries=LLM_ATTEMPTS,
+    timeout=LLM_TIMEOUT_S,
+    rate_limiter=limiter if os.getenv("EVAL_MODE") else None,
+)
+
+llm = gemini.with_fallbacks([groq])
 
 
 # data schemas
@@ -84,7 +110,7 @@ def route_pick(state: AgentState) -> dict:
 
     prompt = route_pick_prompt(state["question"])
 
-    picker = llm.with_structured_output(TablePick)
+    picker = llm.with_structured_output(TablePick, method="json_schema", strict=True)
     result = picker.invoke(prompt)
     known = table_names()
     tables = [t for t in result.tables if t in known]
@@ -174,7 +200,7 @@ def check_sql(state: AgentState) -> dict:
     if not isinstance(stmts[0], exp.Query) or stmts[0].find(*FORBIDDEN):
         return {"error": "Only SELECT queries are allowed."}
 
-    with duckdb.connect(DB_PATH, read_only=True) as conn:
+    with connect_db() as conn:
         try:
             conn.execute(f"EXPLAIN {sql}")  # checks names without running the query
         except duckdb.Error as e:
@@ -185,7 +211,7 @@ def check_sql(state: AgentState) -> dict:
 # execute_sql function
 def execute_sql(state: AgentState) -> dict:
     """Connects to duckdb and executes checked sql query and writtens result"""
-    with duckdb.connect(DB_PATH, read_only=True) as conn:
+    with connect_db() as conn:
         timer = threading.Timer(TIMEOUT_S, conn.interrupt)
         timer.start()
         try:
@@ -216,7 +242,11 @@ def fail(state: AgentState) -> dict:
 builder = StateGraph(AgentState)
 
 builder.add_node("route_pick", route_pick)
-builder.add_node("get_context", get_context)
+builder.add_node(
+    "get_context",
+    get_context,
+    retry_policy=RetryPolicy(max_attempts=3, initial_interval=1.0, backoff_factor=2.0),
+)
 builder.add_node("write_sql", write_sql)
 builder.add_node("check_sql", check_sql)
 builder.add_node("execute_sql", execute_sql)
