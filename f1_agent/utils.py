@@ -55,14 +55,6 @@ def after_execute(state):
 """Prompts"""
 
 
-# system prompt
-def sys_prompt():
-    return """ 
-
-
-"""
-
-
 # route pick prompt
 def route_pick_prompt(question):
     return f"""You route questions for an F1 statistics assistant.

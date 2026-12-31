@@ -4,8 +4,8 @@ Every model runs the same 30 questions with the same prompts, data dictionary an
 
 | Measure | Script | Rate limiter |
 |---|---|---|
-| Correctness, tokens, cost | `testing/test_script.py` (results in LangSmith) | On |
-| Latency | `testing/latency.py` (printed in the terminal) | Off |
+| Correctness, tokens, cost | `agent-testing/test_script.py` (results in LangSmith) | On |
+| Latency | `agent-testing/latency.py` (printed in the terminal) | Off |
 
 ## Why the main latency number uses only data questions
 

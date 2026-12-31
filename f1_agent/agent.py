@@ -269,7 +269,7 @@ builder.add_edge("fail", END)
 agent = builder.compile()
 
 
-# ---------- public entry point ----------
+# public entry point
 def ask(question: str, **metadata) -> dict:
     """Run one question through the agent; returns the final state."""
     return agent.invoke(

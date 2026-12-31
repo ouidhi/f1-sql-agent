@@ -1,10 +1,12 @@
 # F1 SQL Agent
 
+[![CI](https://github.com/ouidhi/f1-sql-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/ouidhi/f1-sql-agent/actions/workflows/ci.yml)
+
 A LangGraph agent that answers plain-English questions about Formula 1 (1950–2024) by writing and running SQL.
 
 > "Who won the most races in 2023?" → picks tables → finds joins → writes SQL → checks it → runs it → answers
 
-**Stack:** LangGraph, Gemini, Groq, DuckDB, Neo4j, sqlglot, LangSmith
+**Stack:** LangGraph, Gemini, Groq, DuckDB, Neo4j, sqlglot, LangSmith, FastAPI, Docker, pytest, GitHub Actions
 
 ## How it works
 
@@ -37,17 +39,18 @@ When Gemini fails, Groq answers the same question ([view this trace](https://smi
 
 ## Limitations
 
-- A query can be valid SQL and still answer the wrong question. The guardrails cannot catch that, so the command line shows the SQL with every data answer.
+- A query can be valid SQL and still answer the wrong question. The guardrails cannot catch that, so the command line and the API return the SQL with every data answer.
 - Questions about consecutive runs, such as winning streaks, can be wrong.
 - The data stops at the end of 2024.
 - Each question stands alone. There is no memory for follow-ups.
+- The API has no login or rate limit yet, so it is not ready to be public.
 
 ## Setup
 
 Needs [uv](https://docs.astral.sh/uv/), a Gemini API key, a Groq API key and an empty Neo4j instance (AuraDB Free works).
 
 1. Install the dependencies: `uv sync`
-2. Copy `.env.example` to `.env` and fill in the keys. LangSmith is optional: without a key, set `LANGSMITH_TRACING=false`.
+2. Copy `.env.example` to `.env` and fill in the keys. LangSmith is optional: without a key, set `LANGSMITH_TRACING_V2=false`.
 3. Build the schema graph (once). This clears the Neo4j database first:
 
    ```bash
@@ -61,6 +64,37 @@ Needs [uv](https://docs.astral.sh/uv/), a Gemini API key, a Groq API key and an 
    ```
 
 The database (`f1.duckdb`) is included. To rebuild it, put the CSVs from the [Kaggle F1 dataset](https://www.kaggle.com/datasets/rohanrao/formula-1-world-championship-1950-2020) in `data/` and run `uv run python -m f1_agent.load_data`.
+
+## API
+
+```bash
+uv run fastapi dev app/main.py
+```
+
+Open http://localhost:8000/docs to try it in the browser, or:
+
+```bash
+curl -X POST http://localhost:8000/ask -H "Content-Type: application/json" -d '{"question": "Who won the most races in 2023?"}'
+```
+
+The response has `answer`, `route`, `sql` and `error`.
+
+## Docker
+
+```bash
+docker build -t f1-agent .
+docker run --rm -p 8000:8000 --env-file .env f1-agent
+```
+
+The keys are passed in when the container starts and are not stored in the image. Build the schema graph (step 3 above) first.
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+The tests cover the guardrails, the SQL retry, routing and the API. They use a fake model, so they need no API keys. GitHub Actions runs ruff, pytest and a Docker build on every pull request and every push to `main`.
 
 ## Data credit
 
