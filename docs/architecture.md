@@ -48,6 +48,29 @@ flowchart TD
 | Neo4j connection drops | `get_context` is tried up to 3 times. |
 | Query runs too long | It is stopped after 10 seconds. |
 
+## API and container
+
+`app/main.py` is a thin FastAPI layer that calls `ask()`. The agent does not depend on it, so the command line, tests and evaluation run without a server.
+
+| Request | Response |
+|---|---|
+| `GET /` | 200, a simple health check |
+| `POST /ask` | 200 with `answer`, `route`, `sql` and `error` |
+| Question shorter than 3 or longer than 550 characters | 422, before any LLM call |
+| The agent crashes, e.g. both models or Neo4j are down | 503. The details go to the server log, not to the user. |
+
+The Docker image holds the code and the DuckDB file. Neo4j and the LLMs are outside services, reached with keys passed in at startup.
+
+## How it is tested
+
+| | pytest | LangSmith evaluation |
+|---|---|---|
+| Question it answers | Does the code still work? | Are the model's answers right? |
+| Models | Fake | Real Gemini and Groq |
+| When | Every pull request, in GitHub Actions | By hand, when the model, prompts or dictionary change |
+
+pytest does not cover the switch from Gemini to Groq or the Neo4j joins. Evaluation results are in [evaluation.md](evaluation.md).
+
 ## Why it is built this way
 
 - **Why fixed steps, not a free-running agent?** Every data question needs the same steps in the same order. Fixed steps are easier to test and trace, and the number of LLM calls stays predictable.
