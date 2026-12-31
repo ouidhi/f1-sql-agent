@@ -17,7 +17,7 @@ def group(case: dict) -> str:
     return case["metadata"]["difficulty"]
 
 
-with open("testing/test_cases.jsonl") as f:
+with open("agent-testing/test_cases.jsonl") as f:
     cases = [json.loads(line) for line in f]
 
 times = {"easy": [], "hard": [], "general": []}

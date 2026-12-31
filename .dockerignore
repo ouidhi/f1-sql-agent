@@ -1,0 +1,12 @@
+.env
+.venv
+.git
+data
+docs
+notebooks
+testing
+**/__pycache__
+.langgraph_api
+.ruff_cache
+agent-testing/
+tests/
